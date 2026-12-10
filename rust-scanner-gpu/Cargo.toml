@@ -1,0 +1,18 @@
+[package]
+name = "rust-scanner-gpu"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "rust-scanner-gpu"
+path = "src/main.rs"
+
+[dependencies]
+# Pin đúng phiên bản CUDA của máy mày (vd cuda-12040), hoặc đổi sang
+# "cuda-version-from-build-system" nếu đã có nvcc lúc build.
+cudarc = { version = "0.19", default-features = false, features = ["std", "driver", "nvrtc", "dynamic-loading", "cuda-12060"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
