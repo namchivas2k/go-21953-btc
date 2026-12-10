@@ -25,11 +25,30 @@ __device__ __forceinline__ void fe_set(fe*r,u64 v){r->n[0]=v;r->n[1]=0;r->n[2]=0
 __device__ __forceinline__ int fe_zero(const fe*a){return (a->n[0]|a->n[1]|a->n[2]|a->n[3])==0;}
 __device__ __forceinline__ int fe_ge_p(const fe*a){for(int i=3;i>=0;i--){if(a->n[i]<P[i])return 0;if(a->n[i]>P[i])return 1;}return 1;}
 __device__ __forceinline__ void fe_redp(fe*a){ if(fe_ge_p(a)){ unsigned __int128 br=0; for(int i=0;i<4;i++){unsigned __int128 c=(unsigned __int128)a->n[i]-P[i]-br; a->n[i]=(u64)c; br=(c>>64)&1;} } }
-__device__ void fe_add(fe*r,const fe*a,const fe*b){ unsigned __int128 c=0; for(int i=0;i<4;i++){unsigned __int128 cur=(unsigned __int128)a->n[i]+b->n[i]+c; r->n[i]=(u64)cur; c=cur>>64;} if(c){ unsigned __int128 cc=(unsigned __int128)0x1000003D1ULL; for(int i=0;i<4&&cc;i++){unsigned __int128 t=(unsigned __int128)r->n[i]+(u64)cc; r->n[i]=(u64)t; cc=(t>>64)+(cc>>64);} } fe_redp(r); fe_redp(r); }
+__device__ void fe_add(fe*r,const fe*a,const fe*b){ unsigned __int128 c=0; for(int i=0;i<4;i++){unsigned __int128 cur=(unsigned __int128)a->n[i]+b->n[i]+c; r->n[i]=(u64)cur; c=cur>>64;} if(c){ unsigned __int128 cc=(unsigned __int128)0x1000003D1ULL; for(int i=0;i<4&&cc;i++){unsigned __int128 t=(unsigned __int128)r->n[i]+(u64)cc; r->n[i]=(u64)t; cc=(t>>64)+(cc>>64);} } fe_redp(r); }
 __device__ void fe_sub(fe*r,const fe*a,const fe*b){ unsigned __int128 br=0; u64 t[4]; for(int i=0;i<4;i++){unsigned __int128 c=(unsigned __int128)a->n[i]-b->n[i]-br; t[i]=(u64)c; br=(c>>64)&1;} if(br){unsigned __int128 c=0; for(int i=0;i<4;i++){unsigned __int128 cur=(unsigned __int128)t[i]+P[i]+c; t[i]=(u64)cur; c=cur>>64;}} r->n[0]=t[0];r->n[1]=t[1];r->n[2]=t[2];r->n[3]=t[3]; }
-__device__ void fe_mul(fe*r,const fe*a,const fe*b){ u64 t[8]={0,0,0,0,0,0,0,0}; for(int i=0;i<4;i++){unsigned __int128 carry=0; for(int j=0;j<4;j++){unsigned __int128 cur=(unsigned __int128)a->n[i]*b->n[j]+t[i+j]+carry; t[i+j]=(u64)cur; carry=cur>>64;} t[i+4]=(u64)carry;} const unsigned __int128 C=0x1000003D1ULL; while(t[4]|t[5]|t[6]|t[7]){u64 hi[4]={t[4],t[5],t[6],t[7]}; t[4]=t[5]=t[6]=t[7]=0; unsigned __int128 carry=0; for(int i=0;i<4;i++){unsigned __int128 cur=(unsigned __int128)hi[i]*C+t[i]+carry; t[i]=(u64)cur; carry=cur>>64;} int idx=4; unsigned __int128 cc=carry; while(cc&&idx<8){unsigned __int128 cur=(unsigned __int128)t[idx]+cc; t[idx]=(u64)cur; cc=cur>>64; idx++;}} r->n[0]=t[0];r->n[1]=t[1];r->n[2]=t[2];r->n[3]=t[3]; fe_redp(r); fe_redp(r); }
+__device__ void fe_mul(fe*r,const fe*a,const fe*b){ u64 t[8]={0,0,0,0,0,0,0,0}; for(int i=0;i<4;i++){unsigned __int128 carry=0; for(int j=0;j<4;j++){unsigned __int128 cur=(unsigned __int128)a->n[i]*b->n[j]+t[i+j]+carry; t[i+j]=(u64)cur; carry=cur>>64;} t[i+4]=(u64)carry;} const unsigned __int128 C=0x1000003D1ULL; while(t[4]|t[5]|t[6]|t[7]){u64 hi[4]={t[4],t[5],t[6],t[7]}; t[4]=t[5]=t[6]=t[7]=0; unsigned __int128 carry=0; for(int i=0;i<4;i++){unsigned __int128 cur=(unsigned __int128)hi[i]*C+t[i]+carry; t[i]=(u64)cur; carry=cur>>64;} int idx=4; unsigned __int128 cc=carry; while(cc&&idx<8){unsigned __int128 cur=(unsigned __int128)t[idx]+cc; t[idx]=(u64)cur; cc=cur>>64; idx++;}} r->n[0]=t[0];r->n[1]=t[1];r->n[2]=t[2];r->n[3]=t[3]; fe_redp(r); }
 __device__ __forceinline__ void fe_sqr(fe*r,const fe*a){fe_mul(r,a,a);}
-__device__ void fe_inv(fe*r,const fe*a){ fe res; fe_set(&res,1); for(int i=255;i>=0;i--){ fe_sqr(&res,&res); if((PM2[i>>6]>>(i&63))&1ULL) fe_mul(&res,&res,a);} fe_copy(r,&res); }
+__device__ __forceinline__ void fe_sqrn(fe*r,const fe*a,int n){ fe_copy(r,a); for(int i=0;i<n;i++) fe_sqr(r,r); }
+// nghịch đảo bằng addition chain chuẩn secp256k1 (~255 sqr + 15 mul), nhanh hơn Fermat
+__device__ void fe_inv(fe*r,const fe*a){
+  fe x2,x3,x6,x9,x11,x22,x44,x88,x176,x220,x223,t,tmp;
+  fe_sqr(&tmp,a); fe_mul(&x2,&tmp,a);
+  fe_sqr(&tmp,&x2); fe_mul(&x3,&tmp,a);
+  fe_sqrn(&tmp,&x3,3); fe_mul(&x6,&tmp,&x3);
+  fe_sqrn(&tmp,&x6,3); fe_mul(&x9,&tmp,&x3);
+  fe_sqrn(&tmp,&x9,2); fe_mul(&x11,&tmp,&x2);
+  fe_sqrn(&tmp,&x11,11); fe_mul(&x22,&tmp,&x11);
+  fe_sqrn(&tmp,&x22,22); fe_mul(&x44,&tmp,&x22);
+  fe_sqrn(&tmp,&x44,44); fe_mul(&x88,&tmp,&x44);
+  fe_sqrn(&tmp,&x88,88); fe_mul(&x176,&tmp,&x88);
+  fe_sqrn(&tmp,&x176,44); fe_mul(&x220,&tmp,&x44);
+  fe_sqrn(&tmp,&x220,3); fe_mul(&x223,&tmp,&x3);
+  fe_sqrn(&tmp,&x223,23); fe_mul(&t,&tmp,&x22);
+  fe_sqrn(&tmp,&t,5); fe_mul(&t,&tmp,a);
+  fe_sqrn(&tmp,&t,3); fe_mul(&t,&tmp,&x2);
+  fe_sqrn(&tmp,&t,2); fe_mul(r,&tmp,a);
+}
 
 __device__ __forceinline__ void gej_inf(gej*r){fe_set(&r->x,1);fe_set(&r->y,1);fe_set(&r->z,0);}
 __device__ void gej_dbl(gej*r,const gej*p){ if(fe_zero(&p->z)||fe_zero(&p->y)){gej_inf(r);return;} fe a,b,c,d,e,f,x3,y3,z3,t,t2; fe_sqr(&a,&p->x); fe_sqr(&b,&p->y); fe_sqr(&c,&b); fe_add(&d,&p->x,&b); fe_sqr(&d,&d); fe_sub(&d,&d,&a); fe_sub(&d,&d,&c); fe_add(&d,&d,&d); fe_add(&e,&a,&a); fe_add(&e,&e,&a); fe_sqr(&f,&e); fe_sub(&x3,&f,&d); fe_sub(&x3,&x3,&d); fe t3; fe_sub(&t3,&d,&x3); fe_mul(&t,&e,&t3); fe_add(&t2,&c,&c); fe_add(&t2,&t2,&t2); fe_add(&t2,&t2,&t2); fe_sub(&y3,&t,&t2); fe_mul(&z3,&p->y,&p->z); fe_add(&z3,&z3,&z3); r->x=x3;r->y=y3;r->z=z3; }
@@ -53,7 +72,7 @@ extern "C" __global__ void scan_kernel(const u64* base,int num_threads,u64 steps
         const u64* T,int n_targets,int* found_flag,u64* found_key,int* found_pos){
   int tid=blockIdx.x*blockDim.x+threadIdx.x; if(tid>=num_threads) return;
   u64 k[4]; k[0]=base[0];k[1]=base[1];k[2]=base[2];k[3]=base[3];
-  u_add64(k,k,(u64)tid*steps);
+  u_add64(k,k,(u64)tid);
   // stride = num_threads (interleave) -> strideG = num_threads * G
   fe sx,sy;
   u64 stride[4]={(u64)num_threads,0,0,0}; gej sG; scalar_mul(&sG,stride); affine_x(&sx,&sG); { fe zi,z2; fe_inv(&zi,&sG.z); fe_sqr(&z2,&zi); fe_mul(&sy,&sG.y,&z2); fe_mul(&sy,&sy,&zi); }
@@ -73,6 +92,8 @@ extern "C" __global__ void scan_kernel(const u64* base,int num_threads,u64 steps
       if(pos>=0){ if(atomicCAS(found_flag,0,1)==0){ u64 kk[4]; u_add64(kk,bstart,(u64)i*(u64)num_threads); found_key[0]=kk[0];found_key[1]=kk[1];found_key[2]=kk[2];found_key[3]=kk[3]; *found_pos=pos; } return; }
       fe bx; fe_mul(&bx,&beta,&ax); int pos2=tfind(T,n_targets,&bx);
       if(pos2>=0){ if(atomicCAS(found_flag,0,1)==0){ u64 kk[4]; u_add64(kk,bstart,(u64)i*(u64)num_threads); u64 kr[4]; if(u_ge_n(kk)) u_sub_n(kr,kk); else {kr[0]=kk[0];kr[1]=kk[1];kr[2]=kk[2];kr[3]=kk[3];} u64 lk[4]; mulmod_n(lk,(const u64*)LAMc,kr); found_key[0]=lk[0];found_key[1]=lk[1];found_key[2]=lk[2];found_key[3]=lk[3]; *found_pos=pos2; } return; }
+      fe b2x; fe_mul(&b2x,&beta,&bx); int pos3=tfind(T,n_targets,&b2x);
+      if(pos3>=0){ if(atomicCAS(found_flag,0,1)==0){ u64 kk[4]; u_add64(kk,bstart,(u64)i*(u64)num_threads); u64 kr[4]; if(u_ge_n(kk)) u_sub_n(kr,kk); else {kr[0]=kk[0];kr[1]=kk[1];kr[2]=kk[2];kr[3]=kk[3];} u64 lk[4],l2k[4]; mulmod_n(lk,(const u64*)LAMc,kr); mulmod_n(l2k,(const u64*)LAMc,lk); found_key[0]=l2k[0];found_key[1]=l2k[1];found_key[2]=l2k[2];found_key[3]=l2k[3]; *found_pos=pos3; } return; }
     }
   }
 }

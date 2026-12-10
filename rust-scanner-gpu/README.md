@@ -36,3 +36,20 @@ Cờ: `--targets <file>` (bắt buộc), `--cores N` (chỉ đường CPU), `--s
 ## Lưu ý
 - Dải 2^256 vẫn vô vọng dù GPU; GPU chỉ đổi hằng số. Có ý nghĩa khi dải hẹp + Kangaroo.
 - `unsigned __int128` trong kernel cần nvrtc CUDA ≥ 12; nếu lỗi, sửa `fe_mul`/reduce sang `__umul64hi`.
+
+## Tối ưu kernel (đợt 2)
+- **Nghịch đảo field bằng addition chain** chuẩn secp256k1 (~255 bình phương + 15 nhân)
+  thay cho Fermat (~255 bp + ~223 nhân) → cắt ~14% tổng phép nhân.
+- **GLV mở rộng ×3**: mỗi điểm kiểm cả `x`, `β·x` và `β²·x` (quan hệ k, λk, λ²k) → phủ
+  3 khoá/điểm, chỉ tốn thêm 1 phép nhân + 1 tra bảng. Bộ đếm key/s đếm theo số khoá đã kiểm.
+- Bỏ một `fe_redp` thừa trong `fe_mul`/`fe_add`.
+- Hai thay đổi toán (addition chain, β²/λ²) đã được kiểm chứng trên bản CPU (khớp Fermat
+  và khớp quan hệ endomorphism) trước khi port; `--selftest` trên GPU (`GPU k*G: OK`)
+  xác nhận lại inverse mới.
+
+Kỳ vọng tổng: ~**1.6–1.7×** so với bản GPU trước (×1.15 từ inverse, ×~1.45 từ GLV ×3).
+
+## Còn tối ưu được nữa (chưa làm — rủi ro cao)
+- **Field bằng PTX carry-chain** (`add.cc/addc.cc/mad.lo.cc/mad.hi.cc`) thay `unsigned __int128`:
+  đây là đòn lớn nhất còn lại (~2–3× cho `fe_mul`/`fe_add`), nhưng là inline PTX, **không
+  test được nếu không có GPU** — phải `--selftest` trên máy thật để bắt lỗi carry.

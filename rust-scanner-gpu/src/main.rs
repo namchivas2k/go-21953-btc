@@ -11,7 +11,7 @@ mod gpu;
 mod kernel;
 mod sha256;
 
-use ec::{scalar_mul_g, U256, LAMBDA};
+use ec::{scalar_mul_g, LAMBDA, U256};
 use field::{Fe, BETA};
 use gpu::Gpu;
 use sha256::sha256;
@@ -42,7 +42,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let flag = |name: &str| args.iter().any(|a| a == name);
     let opt = |name: &str| -> Option<String> {
-        args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1).cloned())
     };
 
     if flag("--selftest") {
@@ -63,7 +65,11 @@ fn main() {
     let reset = flag("--reset");
     let cores: usize = opt("--cores")
         .and_then(|s| s.parse().ok())
-        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1))
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+        })
         .max(1);
 
     // ----- nạp mục tiêu -----
@@ -109,10 +115,18 @@ fn main() {
         });
         (U256::from_bytes_be(&b), "(base override)".to_string())
     } else {
-        (U256::from_bytes_be(&sha256(seed.as_bytes())), format!("seed {seed}"))
+        (
+            U256::from_bytes_be(&sha256(seed.as_bytes())),
+            format!("seed {seed}"),
+        )
     };
 
-    println!("Mục tiêu : {} ví | cores: {} | stride: {}", xs_hex.len(), cores, cores);
+    println!(
+        "Mục tiêu : {} ví | cores: {} | stride: {}",
+        xs_hex.len(),
+        cores,
+        cores
+    );
     println!("base     : {} ({})", base.to_hex(), base_label);
     if no_state {
         println!("offset   : {} (không lưu state)", offset0);
@@ -156,12 +170,29 @@ fn main() {
                         key.to_hex(), xs_hex[idx], addr, verified);
                     let _ = std::fs::write(&out_path, &rec);
                     if !no_state {
-                        let _ = std::fs::write(&state_path, format!("{{\"seed\":\"{seed}\",\"offset\":{tried}}}"));
+                        let _ = std::fs::write(
+                            &state_path,
+                            format!("{{\"seed\":\"{seed}\",\"offset\":{tried}}}"),
+                        );
                     }
                     println!("\n=== TRÚNG ===");
-                    println!("  ví         : {}", if addr.is_empty() { "(không rõ địa chỉ)".into() } else { addr });
+                    println!(
+                        "  ví         : {}",
+                        if addr.is_empty() {
+                            "(không rõ địa chỉ)".into()
+                        } else {
+                            addr
+                        }
+                    );
                     println!("  private key: {}", key.to_hex());
-                    println!("  verify     : {}", if verified { "KHỚP" } else { "KHÔNG khớp (lỗi logic)" });
+                    println!(
+                        "  verify     : {}",
+                        if verified {
+                            "KHỚP"
+                        } else {
+                            "KHÔNG khớp (lỗi logic)"
+                        }
+                    );
                     println!("  đã lưu     : {out_path}");
                     return;
                 }
@@ -171,18 +202,26 @@ fn main() {
                     std::process::exit(1);
                 }
             }
-            tried += (GPU_THREADS as u64) * GPU_STEPS * 2; // ×2 nhờ GLV
+            tried += (GPU_THREADS as u64) * GPU_STEPS * 3; // ×3 nhờ GLV (x, βx, β²x)
             base_g = base_g.add_u64((GPU_THREADS as u64) * GPU_STEPS);
             let dt = last_t.elapsed().as_secs_f64();
             if dt >= 1.0 {
                 let rate = (tried - last_o) as f64 / dt;
                 last_t = std::time::Instant::now();
                 last_o = tried;
-                print!("\rĐã dò {} key, {} key/s, GPU {} thread   ", grp(tried), grp(rate as u64), GPU_THREADS);
+                print!(
+                    "\rĐã dò {} key, {} key/s, GPU {} thread   ",
+                    grp(tried),
+                    grp(rate as u64),
+                    GPU_THREADS
+                );
                 use std::io::Write;
                 let _ = std::io::stdout().flush();
                 if !no_state {
-                    let _ = std::fs::write(&state_path, format!("{{\"seed\":\"{seed}\",\"offset\":{tried}}}"));
+                    let _ = std::fs::write(
+                        &state_path,
+                        format!("{{\"seed\":\"{seed}\",\"offset\":{tried}}}"),
+                    );
                 }
             }
         }
@@ -213,17 +252,29 @@ fn main() {
     let mut last_o = offset0;
     let save = |o: u64| {
         if !no_state {
-            let _ = std::fs::write(&state_path, format!("{{\"seed\":\"{seed}\",\"offset\":{o}}}"));
+            let _ = std::fs::write(
+                &state_path,
+                format!("{{\"seed\":\"{seed}\",\"offset\":{o}}}"),
+            );
         }
     };
     loop {
         std::thread::sleep(Duration::from_millis(1000));
         let o = offset0 + tried.load(Ordering::Relaxed);
         let dt = last_t.elapsed().as_secs_f64();
-        let rate = if dt > 0.0 { (o - last_o) as f64 / dt } else { 0.0 };
+        let rate = if dt > 0.0 {
+            (o - last_o) as f64 / dt
+        } else {
+            0.0
+        };
         last_t = Instant::now();
         last_o = o;
-        print!("\rĐã dò {} key, {} key/s, {} worker   ", grp(o), grp(rate as u64), cores);
+        print!(
+            "\rĐã dò {} key, {} key/s, {} worker   ",
+            grp(o),
+            grp(rate as u64),
+            cores
+        );
         use std::io::Write;
         let _ = std::io::stdout().flush();
         save(o);
@@ -256,9 +307,23 @@ fn main() {
     let _ = std::fs::write(&out_path, &rec);
     save(offset0 + tried.load(Ordering::Relaxed));
     println!("\n=== TRÚNG ===");
-    println!("  ví         : {}", if addr.is_empty() { "(không rõ địa chỉ)".into() } else { addr });
+    println!(
+        "  ví         : {}",
+        if addr.is_empty() {
+            "(không rõ địa chỉ)".into()
+        } else {
+            addr
+        }
+    );
     println!("  private key: {key_hex}");
-    println!("  verify     : {}", if verified { "KHỚP" } else { "KHÔNG khớp (lỗi logic)" });
+    println!(
+        "  verify     : {}",
+        if verified {
+            "KHỚP"
+        } else {
+            "KHÔNG khớp (lỗi logic)"
+        }
+    );
     println!("  đã lưu     : {out_path}");
 }
 
@@ -339,17 +404,36 @@ fn report(found: &Mutex<Option<(U256, usize)>>, stop: &AtomicBool, key: U256, id
 
 fn selftest() {
     let vecs = [
-        (1u64, "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
-        (2, "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"),
-        (3, "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"),
-        (5, "2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4"),
+        (
+            1u64,
+            "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        ),
+        (
+            2,
+            "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+        ),
+        (
+            3,
+            "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+        ),
+        (
+            5,
+            "2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4",
+        ),
     ];
     let mut ok = true;
     for (k, exp) in vecs {
         let got = hex::encode(&scalar_mul_g(&U256::from_u64(k)).affine().0.to_bytes_be());
         let pass = got == exp;
         ok &= pass;
-        println!("{k}G x: {}", if pass { "OK".into() } else { format!("FAIL\n  got {got}\n  exp {exp}") });
+        println!(
+            "{k}G x: {}",
+            if pass {
+                "OK".into()
+            } else {
+                format!("FAIL\n  got {got}\n  exp {exp}")
+            }
+        );
     }
     // GLV: β·(k·G).x phải bằng (λ·k·G).x với mọi k
     let beta = Fe { n: BETA };
@@ -371,7 +455,10 @@ fn selftest() {
     // GPU selftest (nếu máy có GPU): so x của k*G giữa GPU và CPU
     match gpu_init(&[1u64, 0, 0, 0]) {
         Ok(g) => {
-            let ks: Vec<u64> = [1u64, 2, 3, 5].iter().flat_map(|&k| U256::from_u64(k).0).collect();
+            let ks: Vec<u64> = [1u64, 2, 3, 5]
+                .iter()
+                .flat_map(|&k| U256::from_u64(k).0)
+                .collect();
             match g.selftest(&ks) {
                 Ok(out) => {
                     let mut gok = true;
@@ -423,7 +510,10 @@ fn hex32(h: &str) -> Option<[u8; 32]> {
 }
 
 fn rand_seed() -> String {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     let pid = std::process::id();
     let stack = &nanos as *const _ as usize;
     let h = sha256(format!("{nanos}-{pid}-{stack}").as_bytes());
