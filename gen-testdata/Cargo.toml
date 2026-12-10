@@ -1,0 +1,9 @@
+[package]
+name="gen-testdata"
+version="0.1.0"
+edition="2021"
+[[bin]]
+name="gen-testdata"
+path="src/main.rs"
+[profile.release]
+opt-level=3
