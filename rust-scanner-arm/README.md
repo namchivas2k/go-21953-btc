@@ -15,14 +15,14 @@ Lõi `field.rs` / `ec.rs` / `sha256.rs` giữ nguyên bản đã kiểm chứng.
 ```
 pkg update && pkg install rust
 cd rust-scanner-arm
-cargo build --release          # tự lấy target-cpu=native từ .cargo/config.toml
+cargo build --release          # baseline aarch64, an toàn
 ```
-Nếu thiếu `.cargo/config.toml` (ví dụ copy project đi nơi khác), build trực tiếp:
-```
-RUSTFLAGS="-C target-cpu=native" cargo build --release
-```
-> Nếu **cross-compile** (build trên PC cho máy khác) thì XOÁ dòng `rustflags` trong `.cargo/config.toml`,
-> vì `native` = CPU đang build, không phải CPU đích.
+> **KHÔNG dùng `target-cpu=native` trên điện thoại.** Android là big.LITTLE (nhân to/nhỏ khác
+> feature); `native` dò theo nhân lúc build, chạy sang nhân khác là **"Illegal instruction"**.
+> Phần nóng chỉ là nhân nguyên 64-bit (`mul`/`umulh`) — có sẵn mọi aarch64, nên baseline đã đủ nhanh.
+>
+> Nếu đã lỡ build bằng native và dính lỗi: `cargo clean && cargo build --release`.
+> Muốn thử ép đúng chip (tự chịu rủi ro SIGILL): `RUSTFLAGS="-C target-cpu=cortex-a76" cargo build --release`.
 
 ## Dùng
 ```

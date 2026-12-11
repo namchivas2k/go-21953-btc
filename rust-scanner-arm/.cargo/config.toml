@@ -1,2 +1,7 @@
-[build]
-rustflags = ["-C", "target-cpu=native"]
+# MẶC ĐỊNH: không ép target-cpu, build baseline aarch64 (an toàn trên big.LITTLE).
+# Phần số học là nhân nguyên 64-bit (mul/umulh) - có sẵn mọi aarch64, không cần native.
+#
+# ĐỪNG bật target-cpu=native trên điện thoại: nhân to/nhỏ khác feature -> "Illegal instruction".
+# Nếu muốn thử ép theo đúng chip (vd Snapdragon 8 Gen2 = cortex-a715/x3), tự chịu rủi ro:
+# [build]
+# rustflags = ["-C", "target-cpu=cortex-a76"]
