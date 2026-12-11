@@ -1,0 +1,15 @@
+[package]
+name = "rust-scanner-arm"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "rust-scanner-arm"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
